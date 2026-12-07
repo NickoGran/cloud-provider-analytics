@@ -2,59 +2,44 @@
 
 Este documento registra las principales decisiones técnicas adoptadas durante el desarrollo de **Cloud Provider Analytics**.
 
-Las decisiones inicialmente planteadas durante la Evaluación 1 se mantienen cuando fueron validadas y se actualizan cuando la implementación de la Evaluación 2 permitió obtener evidencia concreta.
+El proyecto evolucionó de diseño conceptual en E1 a implementación mínima en E2 y MVP integrado en la evaluación final.
 
 ---
 
 ## D001 — Mantener Landing inmutable
 
-**Estado:** Aceptada
+**Estado:** Aceptada e implementada
 
 Los archivos originales se conservan sin modificaciones.
 
 ### Motivo
 
-Permite:
-
-- reproducir el procesamiento;
-- mantener trazabilidad;
-- volver a procesar las fuentes;
-- diferenciar claramente los datos originales de las transformaciones posteriores.
-
-Landing funciona como punto de partida reproducible del pipeline.
+Permite reproducibilidad, trazabilidad y reprocesamiento.
 
 ---
 
 ## D002 — Utilizar arquitectura Lambda
 
-**Estado:** Aceptada y validada en E2
+**Estado:** Aceptada e implementada
 
-Se utilizan dos caminos de procesamiento:
+Se utilizan:
 
 - batch para maestros y fuentes periódicas;
-- streaming para `usage_events_stream/*.jsonl`.
+- Structured Streaming para `usage_events_stream/*.jsonl`.
 
 ### Motivo
 
-Las fuentes poseen necesidades diferentes.
-
-Los maestros y la facturación tienen características batch, mientras que los eventos de utilización representan una fuente naturalmente orientada a procesamiento incremental.
-
-La Evaluación 2 implementó ambos caminos y confirmó que convergen correctamente en las capas Silver y Gold.
+Las fuentes poseen necesidades diferentes y la solución final implementa ambos caminos dentro de un mismo pipeline.
 
 ---
 
 ## D003 — Utilizar Apache Spark / PySpark
 
-**Estado:** Aceptada y validada
+**Estado:** Aceptada e implementada
 
-PySpark es el motor principal de procesamiento.
+PySpark es el motor principal para:
 
-### Motivo
-
-Permite trabajar dentro de un mismo ecosistema con:
-
-- procesamiento batch;
+- batch;
 - DataFrames;
 - joins;
 - agregaciones;
@@ -62,67 +47,48 @@ Permite trabajar dentro de un mismo ecosistema con:
 - Structured Streaming;
 - watermarks;
 - checkpoints;
-- controles de calidad.
+- calidad.
 
-La implementación de E2 utilizó **PySpark 4.0.4** en Google Colab.
+Versión ejecutada:
+
+**PySpark 4.0.4**
 
 ---
 
 ## D004 — Utilizar Parquet desde Bronze
 
-**Estado:** Aceptada y validada
+**Estado:** Aceptada e implementada
 
-Landing conserva los formatos originales.
+Landing conserva formatos originales.
 
 Bronze, Silver, Gold y quarantine utilizan Parquet.
 
-### Motivo
-
-Parquet es apropiado para procesamiento analítico con Spark y permite trabajar eficientemente con datos estructurados y particionados.
-
-Durante E2 se generaron físicamente las distintas capas y se volvieron a leer desde Parquet para validar que la evidencia no dependiera únicamente de DataFrames en memoria.
-
 ---
 
-## D005 — Utilizar zonas Landing, Bronze, Silver y Gold
+## D005 — Utilizar Landing, Bronze, Silver y Gold
 
-**Estado:** Aceptada y validada
+**Estado:** Aceptada e implementada
 
 ### Landing
-
-Datos originales e inmutables.
+Datos originales.
 
 ### Bronze
-
-Datos técnicamente estandarizados manteniendo el grano original.
-
-Incluye:
-
-- esquema explícito;
-- tipificación controlada;
-- metadata técnica;
-- deduplicación cuando corresponde.
+Estandarización técnica manteniendo el grano.
 
 ### Silver
-
-Datos:
-
-- normalizados;
-- enriquecidos;
-- sometidos a reglas de calidad;
-- preparados para análisis.
+Datos normalizados, validados y enriquecidos.
 
 ### Gold
+Productos orientados al negocio y al serving.
 
-Productos analíticos orientados a consultas de negocio.
+Productos finales:
 
-Durante E2 se implementó:
-
-`org_daily_usage_by_service`
-
-con grano:
-
-`org_id + usage_date + service`
+- `org_daily_usage_by_service`
+- `revenue_by_org_month`
+- `cost_anomaly_mart`
+- `tickets_by_org_date`
+- `genai_tokens_by_org_date`
+- `top_services_cost_14d_by_org`
 
 ---
 
@@ -130,31 +96,23 @@ con grano:
 
 **Estado:** Aceptada e implementada
 
-Los registros que no superan determinadas reglas de promoción se almacenan en un área separada de quarantine.
+Los registros que no cumplen reglas de promoción se conservan fuera de Silver con `quality_reason`.
 
-### Motivo
+Resultado final de Usage:
 
-Permite evitar que registros inválidos avancen hacia Silver sin perder información necesaria para análisis y auditoría.
+**2.038 registros**
 
-Durante E2 se generaron:
-
-**2.038 registros en quarantine**
-
-Cada registro conserva `quality_reason` para explicar el motivo del rechazo.
+Support y Billing no generaron registros inválidos bajo las reglas definidas.
 
 ---
 
-## D007 — Particionar Gold por mes
+## D007 — Evitar particionamiento excesivo
 
-**Estado:** Aceptada para el MVP de E2
+**Estado:** Aceptada e implementada
 
-Durante E1 se había decidido priorizar particiones temporales, pero la granularidad concreta había quedado pendiente.
+Durante E2 se compararon:
 
-En E2 se compararon alternativas utilizando el mismo mart Gold.
-
-### Evidencia
-
-| Estrategia | Archivos Parquet |
+| Estrategia | Archivos |
 |---|---:|
 | Sin partición | 1 |
 | Por mes | 2 |
@@ -163,20 +121,15 @@ En E2 se compararon alternativas utilizando el mismo mart Gold.
 
 ### Decisión
 
-Gold se particiona por:
+Para el mart de usage se utiliza:
 
 `usage_month`
 
+Las nuevas fuentes/marts utilizan particiones temporales de baja cardinalidad cuando aportan valor.
+
 ### Motivo
 
-La partición mensual:
-
-- mantiene una dimensión temporal útil;
-- tiene baja cardinalidad;
-- evita la fragmentación observada con particiones diarias;
-- resulta suficiente para el volumen académico disponible.
-
-Esta decisión deberá revisarse si el volumen o los patrones de consulta cambian significativamente.
+Evitar fragmentación y archivos pequeños sobre un dataset académico reducido.
 
 ---
 
@@ -184,21 +137,11 @@ Esta decisión deberá revisarse si el volumen o los patrones de consulta cambia
 
 **Estado:** Aceptada e implementada
 
-DataStax AstraDB se utiliza como capa de serving.
-
-Durante E2 se creó el keyspace:
+Keyspace:
 
 `cloud_provider_analytics`
 
-y la tabla:
-
-`org_daily_usage_by_service`
-
-### Motivo
-
-La consigna requiere Cassandra/AstraDB como serving y un diseño orientado a consultas.
-
-La implementación demostró carga mediante upserts y ejecución real de consultas CQL.
+AstraDB se utiliza como capa final de serving query-first.
 
 ---
 
@@ -206,27 +149,17 @@ La implementación demostró carga mediante upserts y ejecución real de consult
 
 **Estado:** Aceptada
 
-El dataset completo provisto por la cátedra no se versiona en el repositorio.
+El dataset de la cátedra no se versiona.
 
-### Motivo
-
-Evita:
-
-- duplicar material innecesario;
-- aumentar considerablemente el tamaño del repositorio;
-- publicar datos de cursada que pueden regenerarse mediante las instrucciones del proyecto.
-
-El repositorio documenta cómo cargar el dataset durante la ejecución.
+El repositorio contiene instrucciones reproducibles para cargarlo.
 
 ---
 
-## D010 — Utilizar un watermark de 60 días en el MVP académico
+## D010 — Watermark de 60 días para el MVP académico
 
-**Estado:** Aceptada para E2
+**Estado:** Aceptada para el MVP final
 
-En E1 el watermark quedó abierto para evitar elegir un valor arbitrario.
-
-Durante E2 se analizaron distintas tolerancias:
+Se evaluaron:
 
 - 120 minutos;
 - 1 día;
@@ -238,168 +171,152 @@ Durante E2 se analizaron distintas tolerancias:
 
 La aproximación utilizada produjo:
 
-- P50 de lateness: 42.608 minutos;
+- P50: 42.608 minutos;
 - P95: 81.269 minutos;
 - P99: 86.394 minutos;
-- máximo observado: 86.394 minutos.
-
-Una tolerancia de 30 días cubría aproximadamente el 50,41 % de los eventos.
-
-Una tolerancia de 60 días cubrió el 100 %.
+- máximo: 86.394 minutos.
 
 ### Decisión
-
-Se utiliza:
 
 **86.400 minutos / 60 días**
 
 ### Resultado
 
-Structured Streaming procesó:
-
-- 43.200 eventos;
+- 43.200 eventos procesados;
 - 43.200 `event_id` distintos;
-- 0 eventos descartados por watermark.
+- 0 descartes por watermark.
 
 ### Limitación
 
-El dataset no posee un timestamp productivo real de llegada y los archivos JSONL no representan un orden cronológico estricto.
-
-Por este motivo, 60 días es una decisión válida para el MVP académico pero **no se propone como configuración productiva**.
-
-En producción debería recalibrarse utilizando lateness real.
+No se propone como configuración productiva porque el dataset no posee timestamp real de llegada.
 
 ---
 
-## D011 — Mantener los costos negativos y marcarlos como anomalía
+## D011 — Mantener costos negativos y marcarlos
 
 **Estado:** Aceptada e implementada
 
-Un `cost_usd_increment` menor a:
+Se utiliza flag cuando:
 
-`-0.01`
-
-se identifica mediante un flag de anomalía.
+`cost_usd_increment < -0.01`
 
 ### Motivo
 
-Los costos negativos pueden representar ajustes, créditos u otras situaciones que no deben eliminarse silenciosamente.
+Un valor negativo puede representar crédito, ajuste u otra operación financiera válida.
 
-Por lo tanto:
-
-- el evento se conserva;
-- se registra el flag;
-- la anomalía queda disponible para análisis posterior.
-
-La regla funciona como control de calidad sin eliminar información financiera potencialmente válida.
+No se elimina silenciosamente.
 
 ---
 
-## D012 — Detectar spikes mediante percentil 99 por servicio
+## D012 — Detectar spikes mediante P99 por servicio
 
-**Estado:** Aceptada para el componente analítico de E2
+**Estado:** Aceptada e implementada en el MVP final
 
-Se utiliza el percentil 99 del costo por servicio para identificar eventos de costo elevado.
+Se utiliza percentil 99 por servicio.
 
 ### Motivo
 
-Los servicios poseen escalas de costo diferentes.
+Cada servicio posee una escala de costo diferente.
 
-Calcular un único umbral global podría clasificar incorrectamente servicios con distribuciones distintas.
+### Alcance
 
-Por eso el percentil se calcula por `service`.
+Es un método analítico simple y explicable.
 
-### Limitación
-
-Se trata de un método simple y explicable apropiado para el MVP.
-
-En la instancia final puede compararse con otros métodos si aporta valor medible.
+No se presenta como modelo predictivo.
 
 ---
 
-## D013 — Utilizar un modelo Cassandra query-first
+## D013 — Modelar Cassandra con enfoque query-first
 
 **Estado:** Aceptada e implementada
 
-La tabla principal de E2 es:
+La evaluación final utiliza tablas diferentes según el patrón de acceso.
+
+### Consulta 1
 
 `org_daily_usage_by_service`
-
-con:
 
 ```sql
 PRIMARY KEY ((org_id, service), usage_date)
 ```
 
-y:
+### Consulta 2
+
+`top_services_cost_14d_by_org`
 
 ```sql
-WITH CLUSTERING ORDER BY (usage_date DESC)
+PRIMARY KEY ((org_id, window_end_date), rank)
+```
+
+### Consulta 3
+
+`tickets_by_org_date`
+
+```sql
+PRIMARY KEY ((org_id, severity), ticket_date)
+```
+
+### Consulta 4
+
+`revenue_by_org_month`
+
+```sql
+PRIMARY KEY (org_id, month)
+```
+
+### Consulta 5
+
+`genai_tokens_by_org_date`
+
+```sql
+PRIMARY KEY (org_id, usage_date)
+```
+
+Producto adicional:
+
+`cost_anomaly_mart`
+
+```sql
+PRIMARY KEY ((org_id, service), usage_date)
 ```
 
 ### Motivo
 
-El modelo está diseñado para consultar eficientemente:
-
-- una organización;
-- un servicio;
-- un rango temporal.
-
-La partition key es:
-
-`(org_id, service)`
-
-y `usage_date` funciona como clustering key.
-
-Esto evita depender de `ALLOW FILTERING`.
-
-### Alcance
-
-La tabla resuelve las consultas temporales implementadas en E2.
-
-Los patrones requeridos para la evaluación final que tengan otras claves de acceso deberán resolverse mediante nuevas tablas query-first.
+Cada tabla responde directamente su consulta sin depender de `ALLOW FILTERING`.
 
 ---
 
-## D014 — Utilizar upserts para la carga hacia AstraDB
+## D014 — Utilizar upserts hacia AstraDB
 
 **Estado:** Aceptada e implementada
 
-Las filas Gold se cargan utilizando la primary key definida en Cassandra.
+Las escrituras utilizan la primary key de Cassandra.
 
 ### Motivo
 
-Cassandra trata una nueva escritura sobre la misma primary key como una actualización de la fila existente.
+Permite reprocesar la misma información sin crear duplicados lógicos.
 
-Esto permite reprocesar la misma información sin generar duplicados lógicos.
+### Evidencia final
 
-### Evidencia
-
-La prueba de E2 comparó una partición antes y después de repetir la carga y mantuvo el mismo conteo.
-
-La idempotencia mediante upsert quedó validada.
+Las pruebas de upsert de la tabla base y del ranking Top-N mantuvieron los mismos conteos antes y después de la re-ejecución.
 
 ---
 
-## D015 — Mantener checkpoints separados para Structured Streaming
+## D015 — Mantener checkpoints separados para streaming
 
 **Estado:** Aceptada e implementada
 
-Cada query de Structured Streaming utiliza un directorio de checkpoint propio.
-
-### Motivo
-
-El checkpoint conserva el estado de procesamiento y permite identificar archivos ya confirmados.
-
-Durante la prueba de idempotencia, volver a ejecutar el stream con el mismo checkpoint no generó nuevos registros.
+El checkpoint permite reconocer archivos ya confirmados.
 
 Resultado:
 
 **43.200 → 43.200**
 
+al re-ejecutar con el mismo checkpoint.
+
 ---
 
-## D016 — No almacenar credenciales de AstraDB en el repositorio
+## D016 — No almacenar credenciales de AstraDB
 
 **Estado:** Aceptada e implementada
 
@@ -408,87 +325,174 @@ No se versionan:
 - Application Tokens;
 - contraseñas;
 - Secure Connect Bundles;
-- archivos `.env` con secretos.
+- `.env` reales.
 
-### Implementación
-
-El Application Token se solicita durante la ejecución mediante entrada oculta.
-
-El Secure Connect Bundle se carga únicamente en el almacenamiento temporal de Colab.
-
-### Motivo
-
-Separa configuración sensible del código y evita exponer credenciales en GitHub.
+El token se ingresa mediante entrada oculta.
 
 ---
 
-## D017 — No versionar las capas completas generadas en Colab
+## D017 — No versionar las capas Parquet completas
 
-**Estado:** Aceptada para E2
+**Estado:** Aceptada para el proyecto final
 
-Bronze, Silver, Gold y quarantine se regeneran a partir del dataset de Landing.
-
-Durante E2 las salidas físicas generaron aproximadamente:
-
-- Bronze: 36,42 MB;
-- Silver: 8,16 MB;
-- Gold: 0,20 MB;
-- Quarantine: 1,53 MB.
-
-Total aproximado:
-
-**46,31 MB**
-
-Además se generaron **12.648 archivos físicos**.
+Bronze, Silver, Gold y quarantine son regenerables.
 
 ### Motivo
 
-Versionar miles de archivos Parquet no aporta valor proporcional al repositorio.
+Versionar miles de archivos físicos no aporta valor proporcional y aumenta innecesariamente el repositorio.
 
-En su lugar se versionan:
+Se versionan en su lugar:
 
-- notebook reproducible;
-- instrucciones de ejecución;
-- resumen de evidencia;
+- notebooks ejecutados;
 - CQL;
+- resúmenes JSON;
 - decisiones;
 - documentación.
 
 ---
 
-## D018 — Política de retención del MVP académico
+## D018 — Política de retención académica
 
-**Estado:** Aceptada para el período académico
+**Estado:** Aceptada para el MVP final
 
-Durante el proyecto se adopta:
-
-| Capa | Política del MVP |
+| Capa | Política |
 |---|---|
-| Landing | Conservar durante todo el proyecto |
-| Bronze | Regenerable desde Landing |
-| Silver | Regenerable desde Bronze |
-| Gold | Regenerable desde Silver |
-| Quarantine | Conservar durante el proyecto para auditoría |
+| Landing | Conservar durante el proyecto |
+| Bronze | Regenerable |
+| Silver | Regenerable |
+| Gold | Regenerable |
+| Quarantine | Conservar como evidencia |
 | AstraDB | Sin TTL durante el período académico |
 
-### Motivo
-
-La política permite conservar evidencia suficiente para las evaluaciones sin inventar requisitos regulatorios o comerciales inexistentes.
-
-Una política productiva definitiva requiere información de negocio, costos y cumplimiento que no forma parte de E2.
+Una política productiva requiere información externa al alcance de la consigna.
 
 ---
 
-# Decisiones todavía abiertas para la instancia final
+## D019 — Completar `credits` nulos con cero
 
-Las siguientes decisiones no se consideran cerradas de forma productiva:
+**Estado:** Aceptada e implementada
 
-- recalibración del watermark con datos reales de llegada;
-- política productiva definitiva de retención;
-- frecuencia y orquestación de las cargas batch;
-- nuevas tablas query-first necesarias para las cinco consultas finales;
-- estrategia de compactación o control de archivos pequeños a mayor escala;
-- ampliación de observabilidad y manejo de errores;
-- evaluación de métodos analíticos adicionales cuando aporten valor.
+En `billing_monthly`, los créditos nulos se interpretan como ausencia de crédito aplicado.
 
-Estas decisiones se cerrarán únicamente cuando exista evidencia o un requisito concreto que permita justificarlas.
+Se conserva un indicador de que el valor original era nulo.
+
+### Motivo
+
+Permite calcular revenue sin perder trazabilidad.
+
+---
+
+## D020 — Normalizar revenue mediante el exchange rate provisto
+
+**Estado:** Aceptada e implementada
+
+Fórmulas:
+
+```text
+revenue_local = subtotal - credits + taxes
+revenue_usd = revenue_local * exchange_rate_to_usd
+```
+
+### Motivo
+
+La fuente ya provee el tipo de cambio necesario para normalizar las facturas.
+
+No se incorpora una fuente externa de FX.
+
+---
+
+## D021 — Precalcular Top-N de 14 días en Spark
+
+**Estado:** Aceptada e implementada
+
+Cassandra no se utiliza para agregaciones globales y ranking en tiempo de consulta.
+
+Spark:
+
+1. filtra la ventana de 14 días;
+2. acumula costo por servicio;
+3. rankea dentro de cada organización;
+4. publica el resultado query-first.
+
+### Motivo
+
+Mantiene Cassandra orientada a lectura eficiente.
+
+---
+
+## D022 — Definir el costo GenAI a partir de los eventos disponibles
+
+**Estado:** Aceptada e implementada
+
+`estimated_cost_usd` representa la suma de `cost_usd_increment` de los eventos GenAI.
+
+### Limitación
+
+No es una reconstrucción independiente de pricing.
+
+---
+
+## D023 — Tratar nulos de Support según contexto
+
+**Estado:** Aceptada e implementada
+
+`resolved_at = null` puede representar un ticket abierto.
+
+`csat = null` puede representar ausencia de encuesta o respuesta.
+
+### Motivo
+
+No todo nulo constituye automáticamente un error de calidad.
+
+---
+
+## D024 — Observabilidad mínima basada en evidencia reproducible
+
+**Estado:** Aceptada e implementada
+
+Se utilizan:
+
+- progreso de Structured Streaming;
+- conteos por capa;
+- quarantine;
+- controles de claves duplicadas;
+- resultados de consultas;
+- matriz de pruebas;
+- `final_summary.json`.
+
+### Motivo
+
+Es suficiente para demostrar el alcance académico sin introducir una plataforma externa de monitoreo.
+
+---
+
+## D025 — No incorporar infraestructura adicional sin necesidad
+
+**Estado:** Aceptada
+
+No se incorporan:
+
+- Kafka real;
+- Airflow;
+- infraestructura distribuida adicional;
+- herramientas externas de observabilidad.
+
+### Motivo
+
+No son necesarias para satisfacer la consigna ni aportan evidencia medible con el dataset disponible.
+
+---
+
+# Decisiones productivas que permanecen abiertas
+
+No bloquean el MVP académico:
+
+- recalibración del watermark con lateness real;
+- política definitiva de retención;
+- frecuencia y orquestación batch;
+- compactación y control de archivos pequeños a mayor escala;
+- observabilidad productiva;
+- políticas de acceso y cumplimiento;
+- evaluación de métodos analíticos adicionales.
+
+Estas decisiones requieren requisitos o evidencia productiva que no forman parte del proyecto académico.
