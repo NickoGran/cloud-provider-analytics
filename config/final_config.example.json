@@ -1,0 +1,9 @@
+{
+  "project_root": "/content/cloud_provider_final",
+  "landing_path": "/content/cloud_provider_dataset/datalake/landing",
+  "watermark_minutes": 86400,
+  "top_n_services": 5,
+  "top_n_window_days": 14,
+  "critical_ticket_window_days": 30,
+  "astra_keyspace": "cloud_provider_analytics"
+}
