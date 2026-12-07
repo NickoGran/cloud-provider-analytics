@@ -54,7 +54,30 @@ Diagrama:
 
 ---
 
-## 3. Fuentes
+## 3. Responsabilidad del proyecto
+
+El proyecto es individual.
+
+**Responsable:** Nicolás Granata
+
+Durante el MVP académico concentra las responsabilidades de:
+
+- diseño de arquitectura;
+- ingesta batch y streaming;
+- transformación Spark;
+- reglas de calidad;
+- modelado Gold;
+- serving Cassandra/AstraDB;
+- pruebas e idempotencia;
+- seguridad de credenciales;
+- documentación;
+- preparación de evidencias y demostración.
+
+En un entorno productivo estas responsabilidades deberían separarse entre roles de ingeniería de datos, plataforma, analítica, seguridad y operación.
+
+---
+
+## 4. Fuentes
 
 El dataset contiene:
 
@@ -84,9 +107,9 @@ Las demás fuentes permanecen inventariadas y disponibles en Landing.
 
 ---
 
-## 4. Data Lake
+## 5. Data Lake
 
-### 4.1 Landing
+### 5.1 Landing
 
 Responsabilidad:
 
@@ -94,7 +117,7 @@ Responsabilidad:
 - no modificar el contenido;
 - permitir reprocesamiento.
 
-### 4.2 Bronze
+### 5.2 Bronze
 
 Responsabilidad:
 
@@ -116,7 +139,7 @@ Conteos finales:
 | Support | 1.000 |
 | Usage | 43.200 |
 
-### 4.3 Silver
+### 5.3 Silver
 
 Responsabilidad:
 
@@ -136,7 +159,7 @@ Conteos:
 | Support | 1.000 |
 | Billing | 240 |
 
-### 4.4 Gold
+### 5.4 Gold
 
 Productos:
 
@@ -151,7 +174,35 @@ Productos:
 
 ---
 
-## 5. Structured Streaming
+## 6. Evolución y compatibilidad de esquema
+
+Los eventos de Usage contienen el campo:
+
+`schema_version`
+
+La ejecución final observó y conserva versiones de esquema v1 y v2 dentro del mismo flujo.
+
+El esquema de lectura se define explícitamente mediante `StructType` y utiliza campos nullable para los atributos que pueden no estar presentes en todas las versiones.
+
+Esto permite:
+
+- procesar v1 y v2 con un único esquema compatible;
+- evitar inferencia automática;
+- conservar `schema_version` para trazabilidad;
+- tratar en Silver los campos opcionales y nulos sin modificar Landing.
+
+Ejemplos de campos opcionales dentro del esquema unificado:
+
+- `genai_tokens`;
+- `carbon_kg`;
+- `unit`;
+- `value`.
+
+La compatibilidad se resuelve mediante lectura explícita y normalización posterior, no mediante modificación de los archivos de origen.
+
+---
+
+## 7. Structured Streaming
 
 La ingesta de `usage_events_stream` utiliza:
 
@@ -187,9 +238,9 @@ La decisión es válida para el dataset académico. No se considera una configur
 
 ---
 
-## 6. Calidad y quarantine
+## 8. Calidad y quarantine
 
-### 6.1 Usage
+### 8.1 Usage
 
 Controles principales:
 
@@ -202,7 +253,7 @@ Resultado:
 
 **2.038 registros en quarantine**
 
-### 6.2 Support
+### 8.2 Support
 
 Se validan:
 
@@ -219,7 +270,7 @@ Resultado:
 
 Los nulos en `resolved_at` y `csat` se consideran válidos cuando corresponden al contexto.
 
-### 6.3 Billing
+### 8.3 Billing
 
 Se validan:
 
@@ -239,7 +290,7 @@ Los créditos nulos se completan con cero y se conserva trazabilidad de la imput
 
 ---
 
-## 7. Analítica
+## 9. Analítica
 
 Se utiliza una capacidad analítica explicable para detectar costos extremos.
 
@@ -263,7 +314,7 @@ La solución no presenta este método como un modelo predictivo.
 
 ---
 
-## 8. Revenue
+## 10. Revenue
 
 La fuente `billing_monthly` se normaliza a USD utilizando el tipo de cambio provisto.
 
@@ -288,7 +339,7 @@ Producto:
 
 ---
 
-## 9. Serving query-first
+## 11. Serving query-first
 
 Keyspace:
 
@@ -302,8 +353,6 @@ Tabla:
 
 `org_daily_usage_by_service`
 
-Primary key:
-
 ```sql
 PRIMARY KEY ((org_id, service), usage_date)
 ```
@@ -313,8 +362,6 @@ PRIMARY KEY ((org_id, service), usage_date)
 Tabla:
 
 `top_services_cost_14d_by_org`
-
-Primary key:
 
 ```sql
 PRIMARY KEY ((org_id, window_end_date), rank)
@@ -328,8 +375,6 @@ Tabla:
 
 `tickets_by_org_date`
 
-Primary key:
-
 ```sql
 PRIMARY KEY ((org_id, severity), ticket_date)
 ```
@@ -339,8 +384,6 @@ PRIMARY KEY ((org_id, severity), ticket_date)
 Tabla:
 
 `revenue_by_org_month`
-
-Primary key:
 
 ```sql
 PRIMARY KEY (org_id, month)
@@ -352,8 +395,6 @@ Tabla:
 
 `genai_tokens_by_org_date`
 
-Primary key:
-
 ```sql
 PRIMARY KEY (org_id, usage_date)
 ```
@@ -364,8 +405,6 @@ Tabla:
 
 `cost_anomaly_mart`
 
-Primary key:
-
 ```sql
 PRIMARY KEY ((org_id, service), usage_date)
 ```
@@ -374,7 +413,7 @@ No se utiliza `ALLOW FILTERING`.
 
 ---
 
-## 10. Resultados de las cinco consultas
+## 12. Resultados de las cinco consultas
 
 | Consulta | Filas |
 |---|---:|
@@ -384,17 +423,17 @@ No se utiliza `ALLOW FILTERING`.
 | Q4 — revenue mensual USD | 3 |
 | Q5 — GenAI diario | 58 |
 
-El CQL reproducible está en:
+CQL:
 
 `cql/03_evaluacion_final.cql`
 
-Los outputs permanecen guardados en:
+Outputs:
 
 `notebooks/03_evaluacion_final_mvp.ipynb`
 
 ---
 
-## 11. Linaje
+## 13. Linaje
 
 ### Usage / FinOps
 
@@ -461,7 +500,7 @@ usage_events_stream/*.jsonl
 
 ---
 
-## 12. Idempotencia
+## 14. Idempotencia
 
 La solución evita duplicación mediante:
 
@@ -484,9 +523,9 @@ Pruebas finales:
 
 ---
 
-## 13. Observabilidad y pruebas
+## 15. Pruebas y observabilidad
 
-La observabilidad del MVP se basa en evidencia reproducible:
+La observabilidad del MVP se basa en:
 
 - conteos por capa;
 - progreso de Structured Streaming;
@@ -496,11 +535,38 @@ La observabilidad del MVP se basa en evidencia reproducible:
 - pruebas de idempotencia;
 - `final_summary.json`.
 
-Todas las pruebas registradas en el resumen final quedaron en `true`.
+La matriz de pruebas está documentada en:
+
+`tests/README.md`
+
+Todas las pruebas finales registradas quedaron en `true`.
 
 ---
 
-## 14. Seguridad
+## 16. Configuración
+
+Los parámetros funcionales no sensibles de la ejecución validada son:
+
+- directorio raíz;
+- Landing;
+- watermark;
+- Top-N;
+- ventanas temporales;
+- keyspace.
+
+Se publica un ejemplo de configuración externo en:
+
+`config/final_config.example.json`
+
+El archivo no contiene credenciales.
+
+El notebook mantiene el mismo conjunto de valores en memoria para facilitar una ejecución autocontenida en Google Colab. El archivo externo funciona como referencia reproducible para una evolución hacia ejecución parametrizada fuera del notebook.
+
+Las credenciales se mantienen siempre fuera del código y de la configuración versionada.
+
+---
+
+## 17. Seguridad
 
 No se versionan:
 
@@ -510,13 +576,13 @@ No se versionan:
 - `.env` reales;
 - dataset completo.
 
-El Application Token se ingresa con entrada oculta durante la ejecución.
+El Application Token se ingresa con entrada oculta.
 
-El Secure Connect Bundle permanece en el almacenamiento temporal de Colab.
+El SCB permanece en el almacenamiento temporal de Colab.
 
 ---
 
-## 15. Reproducibilidad
+## 18. Reproducibilidad
 
 Artefacto principal:
 
@@ -532,14 +598,14 @@ Para reproducir:
 6. ingresar el Application Token;
 7. ejecutar creación y carga de tablas;
 8. ejecutar las cinco consultas;
-9. verificar que `Pruebas fallidas` quede vacío;
-10. comparar resultados con `evidence/final_summary.json`.
+9. verificar `Pruebas fallidas: []`;
+10. comparar con `evidence/final_summary.json`.
 
 ---
 
-## 16. Limpieza y reinicio
+## 19. Limpieza y reinicio
 
-El directorio temporal del proyecto es:
+Directorio temporal:
 
 `/content/cloud_provider_final`
 
@@ -547,28 +613,33 @@ Para una corrida completamente limpia puede eliminarse y volver a ejecutar el no
 
 Para demostrar idempotencia de Structured Streaming se reutiliza el checkpoint entre la primera corrida y la re-ejecución.
 
-El notebook contiene una función de limpieza que no se ejecuta automáticamente.
+El notebook define `limpiar_salidas_finales()` y no la ejecuta automáticamente para evitar borrar evidencia accidentalmente.
+
+La función elimina salidas finales regenerables y conserva Landing y credenciales.
 
 ---
 
-## 17. Limitaciones
+## 20. Limitaciones
 
 - Google Colab utiliza almacenamiento temporal.
 - El watermark académico no representa lateness productiva real.
 - La frecuencia de orquestación batch no está definida para producción.
 - La política definitiva de retención requiere requisitos de negocio y cumplimiento.
-- P99 es analítica descriptiva, no Machine Learning predictivo.
-- `estimated_cost_usd` de GenAI utiliza el costo disponible en los eventos; no reconstruye un tarifario externo.
+- P99 es analítica descriptiva, no ML predictivo.
+- `estimated_cost_usd` de GenAI utiliza el costo disponible en eventos; no reconstruye un tarifario externo.
 - Cassandra responde consultas predefinidas y no está orientada a exploración ad hoc.
 - A mayor escala deben revisarse particionamiento, compactación y archivos pequeños.
+- La configuración externa se publica como ejemplo; el notebook conserva los mismos valores en memoria para mantener la demo autocontenida.
 - No se incorporan Kafka, Airflow u otras plataformas porque no son necesarias para el alcance académico.
 
 ---
 
-## 18. Artefactos relacionados
+## 21. Artefactos relacionados
 
 - `README.md`
 - `DECISIONS.md`
+- `config/final_config.example.json`
+- `tests/README.md`
 - `docs/arquitectura_final.png`
 - `docs/diccionario_datos.md`
 - `notebooks/03_evaluacion_final_mvp.ipynb`
