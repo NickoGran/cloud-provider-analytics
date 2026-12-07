@@ -4,13 +4,13 @@ El dataset completo utilizado por **Cloud Provider Analytics** no se versiona en
 
 ## Dataset requerido
 
-Para ejecutar los notebooks se necesita el archivo provisto por la cátedra:
+Para ejecutar el proyecto se necesita el archivo provisto por la cátedra:
 
 `cloud_provider_challenge_dataset_v1.zip`
 
-Este archivo corresponde al material del Proyecto Integrador y debe obtenerse mediante los canales de la materia.
+Debe obtenerse mediante los canales de la materia.
 
-No se incluye dentro del repositorio público.
+No se incluye en el repositorio público.
 
 ---
 
@@ -18,38 +18,36 @@ No se incluye dentro del repositorio público.
 
 ### Evaluación 1
 
-El notebook:
-
 `notebooks/01_evaluacion_1_fundacion.ipynb`
 
-solicita cargar el archivo:
-
-`cloud_provider_challenge_dataset_v1.zip`
-
-para realizar la exploración y fundación inicial del proyecto.
+utiliza el ZIP para exploración, perfilado y diseño inicial.
 
 ### Evaluación 2
 
-El notebook:
-
 `notebooks/02_evaluacion_2_mvp.ipynb`
 
-también solicita cargar:
+utiliza el mismo ZIP para construir el primer MVP ejecutable.
 
-`cloud_provider_challenge_dataset_v1.zip`
+### Evaluación final
 
-al comienzo de la ejecución.
+`notebooks/03_evaluacion_final_mvp.ipynb`
 
-El contenido se descomprime dentro del almacenamiento temporal de Google Colab y se utiliza como Landing del pipeline.
+es el artefacto principal de reproducción del MVP final.
 
-A partir de esos archivos el notebook regenera:
+Durante la ejecución:
 
-- Bronze;
-- Silver;
-- Gold;
-- quarantine;
-- checkpoints;
-- evidencias de ejecución.
+1. Colab solicita cargar `cloud_provider_challenge_dataset_v1.zip`;
+2. el contenido se descomprime en almacenamiento temporal;
+3. los archivos originales se utilizan como Landing;
+4. el notebook regenera Bronze, Silver, Gold, quarantine, checkpoints y evidencias.
+
+Directorio temporal principal:
+
+`/content/cloud_provider_final`
+
+Landing utilizada por la ejecución validada:
+
+`/content/cloud_provider_dataset/datalake/landing`
 
 ---
 
@@ -66,40 +64,79 @@ El dataset contiene:
 - `billing_monthly.csv`
 - `usage_events_stream/*.jsonl`
 
-Durante E2 se verificaron:
+La corrida final verificó:
 
-- 7 archivos CSV;
-- 120 archivos JSONL;
-- 43.200 eventos de utilización.
+- **7 archivos CSV**
+- **120 archivos JSONL**
+- **43.200 eventos de utilización**
+
+Los productos principales del MVP final utilizan directamente customers, users, billing, support y usage events.
+
+Las otras fuentes se conservan en Landing y permanecen inventariadas como parte del dataset.
 
 ---
 
 ## Landing
 
-Los archivos originales deben considerarse inmutables.
+Landing se considera **raw e inmutable**.
 
-Las transformaciones se realizan en capas posteriores del pipeline:
+No se modifican los archivos originales para corregir problemas de calidad.
 
-**Landing → Bronze → Silver → Gold**
+Las transformaciones se realizan después:
 
-No deben modificarse los archivos originales para corregir problemas de calidad.
+**Landing → Bronze → Silver → Gold → AstraDB**
+
+Esto permite:
+
+- trazabilidad;
+- reprocesamiento;
+- comparación con la fuente;
+- reconstrucción de las capas derivadas.
+
+---
+
+## Capas regenerables
+
+A partir del dataset original el notebook genera:
+
+- Bronze;
+- Silver;
+- Gold;
+- quarantine;
+- checkpoints;
+- evidencias;
+- archivos CQL/resumen.
+
+Las capas Parquet completas no se versionan porque son regenerables y producen miles de archivos físicos.
 
 ---
 
 ## AstraDB
 
-Los archivos y credenciales de AstraDB no forman parte del dataset y no se almacenan en este directorio.
+Los archivos y credenciales de AstraDB no forman parte del dataset.
 
-Para reproducir la sección de serving de E2 se necesita:
+Para reproducir el serving final se necesita:
 
-- una base compatible de DataStax AstraDB;
-- el keyspace `cloud_provider_analytics`;
-- un Application Token válido;
-- el Secure Connect Bundle correspondiente a esa base.
+- una base DataStax AstraDB activa;
+- keyspace `cloud_provider_analytics`;
+- Application Token válido;
+- Secure Connect Bundle correspondiente a esa base.
 
-Cada usuario que reproduzca el proyecto debe utilizar sus propias credenciales de AstraDB.
+Cada persona que reproduzca el proyecto debe utilizar sus propias credenciales.
 
-El notebook solicita el Secure Connect Bundle y el Application Token durante la ejecución y no los almacena en GitHub.
+El notebook solicita el SCB y el token durante la ejecución.
+
+Si una base gratuita está hibernada, debe ejecutarse **Resume** desde AstraDB antes de reintentar la conexión.
+
+---
+
+## Configuración
+
+Los parámetros funcionales no sensibles de referencia se versionan en:
+
+`config/final_config.example.json`
+
+Las credenciales no forman parte de ese archivo.
 
 ---
 
@@ -111,7 +148,9 @@ No deben versionarse:
 - Secure Connect Bundles;
 - Application Tokens;
 - contraseñas;
-- archivos `.env` con secretos;
+- `.env` reales;
 - datos sensibles.
 
-El repositorio conserva únicamente código, instrucciones y evidencia necesaria para reproducir la solución.
+`.gitignore` excluye ZIP y formatos de datos locales.
+
+El repositorio conserva solamente código, configuración no sensible, instrucciones, documentación y evidencia necesaria para reproducir la solución.
