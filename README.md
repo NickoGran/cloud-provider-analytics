@@ -6,70 +6,86 @@ Proyecto Integrador de **Minería de Datos II — ISTEA**.
 
 ## Objetivo
 
-Cloud Provider Analytics representa un pipeline de datos para un proveedor de servicios cloud.
+Cloud Provider Analytics implementa un pipeline de datos para un proveedor de servicios cloud.
 
-El objetivo es integrar fuentes batch y eventos de utilización, organizar la información mediante un Data Lake y generar productos analíticos orientados principalmente a:
+La solución integra fuentes batch y eventos de utilización, organiza la información mediante un Data Lake y publica productos analíticos orientados a:
 
 - FinOps;
 - Soporte;
 - Producto / Usage.
 
-La arquitectura implementada sigue el flujo:
+El flujo final implementado es:
 
-**Fuentes → Landing → Bronze → Silver → Gold → Serving**
+**Fuentes → Landing → Bronze → Silver → Gold → AstraDB → Consultas**
 
-Apache Spark / PySpark se utiliza como motor principal de procesamiento y DataStax AstraDB como capa de serving para los productos analíticos implementados.
+Apache Spark / PySpark se utiliza como motor principal de procesamiento y DataStax AstraDB como capa de serving.
 
 ---
 
 ## Evolución del proyecto
 
-El proyecto se desarrolla de forma acumulativa durante las distintas instancias de evaluación.
+El proyecto se desarrolló de forma acumulativa.
 
 ### Evaluación 1 — Diseño y fundación
 
-La primera evaluación estableció la base conceptual y arquitectónica:
+Se definieron:
 
-- interpretación del problema y usuarios;
-- análisis de las 5V de Big Data;
-- inventario y perfil inicial de las fuentes;
-- diseño Landing / Bronze / Silver / Gold;
-- selección del patrón Lambda;
-- diseño de flujos batch y streaming;
-- ejemplo de procesamiento mediante lógica MapReduce;
-- supuestos, riesgos y mitigaciones;
-- decisiones iniciales de arquitectura.
+- interpretación del caso;
+- análisis de las 5V;
+- inventario y perfil inicial de fuentes;
+- arquitectura Landing / Bronze / Silver / Gold;
+- patrón Lambda;
+- flujos batch y streaming;
+- lógica MapReduce de referencia;
+- supuestos, riesgos y mitigaciones.
 
 Notebook:
 
 `notebooks/01_evaluacion_1_fundacion.ipynb`
 
-### Evaluación 2 — MVP técnico end-to-end
+### Evaluación 2 — MVP técnico mínimo
 
-La segunda evaluación transforma ese diseño en una implementación ejecutable:
+Se implementaron:
 
-- ingesta batch hacia Bronze;
-- Structured Streaming hacia Bronze;
+- batch hacia Bronze;
+- Structured Streaming;
 - esquema explícito;
 - watermark;
-- deduplicación por `event_id`;
+- deduplicación;
 - checkpoints;
-- reglas de calidad;
-- quarantine;
-- Silver conformado y enriquecido;
-- features analíticas;
-- mart Gold FinOps;
-- evaluación de particionamiento;
+- calidad y quarantine;
+- Silver;
+- features;
+- primer mart Gold;
 - analítica de anomalías;
-- serving en Cassandra / AstraDB;
+- serving inicial en AstraDB;
 - consultas CQL;
-- pruebas de idempotencia;
-- gobierno y linaje preliminar;
-- evidencia reproducible.
+- idempotencia.
 
 Notebook:
 
 `notebooks/02_evaluacion_2_mvp.ipynb`
+
+### Evaluación final — MVP integrado
+
+La instancia final amplía E2 y completa:
+
+- Support Bronze/Silver;
+- Billing Silver;
+- `revenue_by_org_month`;
+- `tickets_by_org_date`;
+- `cost_anomaly_mart`;
+- `genai_tokens_by_org_date`;
+- producto query-first Top-N de costo a 14 días;
+- tablas AstraDB para los cinco patrones de consulta;
+- cinco consultas obligatorias;
+- nuevas pruebas de idempotencia;
+- configuración y mecanismos de limpieza;
+- linaje, diccionario de productos y evidencia consolidada.
+
+Notebook ejecutado:
+
+`notebooks/03_evaluacion_final_mvp.ipynb`
 
 ---
 
@@ -89,66 +105,90 @@ Notebook:
 
 ---
 
-## Arquitectura implementada
+## Arquitectura final
 
-La solución mantiene un patrón **Lambda**, utilizando caminos diferentes según la naturaleza de las fuentes.
+La solución mantiene un patrón **Lambda**.
 
 ```text
 FUENTES
-  ├── CSV batch
-  └── usage_events_stream/*.jsonl
+├── CSV batch
+│   ├── customers_orgs
+│   ├── users
+│   ├── billing_monthly
+│   └── support_tickets
+│
+└── usage_events_stream/*.jsonl
+          │
+          ▼
+       LANDING
+          │
+    ┌─────┴─────────────┐
+    │                   │
+    ▼                   ▼
+PySpark batch     Structured Streaming
+    │             esquema explícito
+    │             watermark
+    │             dedupe
+    │             checkpoint
+    └───────┬───────────┘
+            ▼
+          BRONZE
+         Parquet
             │
             ▼
-         LANDING
+          SILVER
+ calidad + normalización
+ enrichment + features
             │
-      ┌─────┴─────────────┐
-      │                   │
-      ▼                   ▼
- PySpark batch      Structured Streaming
- esquema explícito  esquema + watermark
- metadata           dedupe + checkpoint
-      │                   │
-      └───────┬───────────┘
-              ▼
-            BRONZE
-           Parquet
-              │
-              ▼
-            SILVER
-   calidad + quarantine
-   features + enrichment
-              │
-              ▼
-             GOLD
- org_daily_usage_by_service
-              │
-              ▼
-      Cassandra / AstraDB
-              │
-              ▼
-        Consultas CQL
+            ▼
+           GOLD
+ ├── org_daily_usage_by_service
+ ├── revenue_by_org_month
+ ├── cost_anomaly_mart
+ ├── tickets_by_org_date
+ ├── genai_tokens_by_org_date
+ └── top_services_cost_14d_by_org
+            │
+            ▼
+        ASTRA DB
+       query-first
+            │
+            ▼
+    5 consultas CQL
 ```
 
-Las capacidades transversales incluyen metadata técnica, controles de calidad, linaje, idempotencia, checkpoints y manejo seguro de credenciales.
+Capacidades transversales:
+
+- metadata técnica;
+- calidad;
+- quarantine;
+- linaje;
+- idempotencia;
+- checkpoints;
+- pruebas;
+- seguridad de credenciales;
+- observabilidad básica.
+
+El diagrama gráfico final se conserva en:
+
+`docs/arquitectura_final.png`
 
 ---
 
 ## Data Lake
 
-La implementación utiliza las siguientes zonas:
-
 ### Landing
 
-Contiene los archivos originales provistos por la cátedra.
+Archivos originales provistos por la cátedra.
 
-Landing se considera inmutable.
+Se considera inmutable.
 
 ### Bronze
 
-Conserva el grano original pero incorpora:
+Mantiene el grano de las fuentes y agrega:
 
 - esquema explícito;
-- tipificación controlada;
+- tipificación;
 - `source_file`;
 - `ingest_ts`;
 - deduplicación cuando corresponde;
@@ -156,36 +196,39 @@ Conserva el grano original pero incorpora:
 
 ### Silver
 
-Contiene información preparada para consumo analítico:
+Contiene datos preparados para consumo analítico:
 
 - normalización;
-- reglas de calidad;
 - casting controlado;
+- reglas de calidad;
+- enriquecimiento;
 - features;
-- enriquecimiento con maestros;
-- compatibilidad entre versiones de esquema.
+- compatibilidad de esquema.
 
 ### Gold
 
-Contiene productos analíticos agregados.
+Contiene productos de negocio orientados a consultas.
 
-En E2 se implementa:
+Productos finales:
 
-`org_daily_usage_by_service`
-
-con grano:
-
-`org_id + usage_date + service`
+| Producto | Grano |
+|---|---|
+| `org_daily_usage_by_service` | `org_id + usage_date + service` |
+| `revenue_by_org_month` | `org_id + month` |
+| `cost_anomaly_mart` | `org_id + usage_date + service` |
+| `tickets_by_org_date` | `org_id + ticket_date + severity` |
+| `genai_tokens_by_org_date` | `org_id + usage_date` |
+| `top_services_cost_14d_by_org` | `org_id + window_end_date + rank` |
 
 ### Quarantine
 
-Los registros que no superan las reglas de promoción se almacenan separadamente junto con el motivo de rechazo.
+Los registros que no superan las reglas de promoción se separan de Silver y conservan `quality_reason`.
 
 ---
 
 ## Fuentes
 
-El dataset provisto por la cátedra contiene siete fuentes CSV y eventos JSONL:
+El dataset contiene siete CSV y una fuente JSONL fragmentada:
 
 - `customers_orgs.csv`
 - `users.csv`
@@ -196,49 +239,47 @@ El dataset provisto por la cátedra contiene siete fuentes CSV y eventos JSONL:
 - `billing_monthly.csv`
 - `usage_events_stream/*.jsonl`
 
-En la ejecución de E2 se procesaron:
+Ejecución final:
 
-- **7 archivos CSV**
-- **120 archivos JSONL**
-- **43.200 eventos de utilización**
+- 7 CSV;
+- 120 JSONL;
+- 43.200 eventos de uso.
 
-El dataset completo no se versiona en este repositorio.
+El dataset completo no se versiona en GitHub.
 
 ---
 
-## Resultados principales de E2
-
-La ejecución completa produjo:
+## Resultados finales
 
 | Evidencia | Resultado |
 |---|---:|
 | Customers Bronze | 80 |
 | Users Bronze | 800 |
 | Billing Bronze | 240 |
-| Eventos Streaming Bronze | 43.200 |
-| `event_id` distintos en Bronze | 43.200 |
-| Watermark seleccionado | 86.400 min / 60 días |
-| Eventos descartados por watermark | 0 |
-| Registros enviados a quarantine | 2.038 |
-| Eventos promovidos a Silver | 41.162 |
-| Customers Silver | 80 |
-| Filas del mart Gold | 11.050 |
-| Claves duplicadas en Gold | 0 |
-| Filas cargadas mediante upsert en AstraDB | 11.050 |
-| Consulta CQL de rango | 60 filas |
-| Consulta CQL de últimos registros | 10 filas |
+| Support Bronze | 1.000 |
+| Usage Bronze | 43.200 |
+| Usage quarantine | 2.038 |
+| Support quarantine | 0 |
+| Billing quarantine | 0 |
+| Usage Silver | 41.162 |
+| Support Silver | 1.000 |
+| Billing Silver | 240 |
+| `org_daily_usage_by_service` | 11.050 |
+| `revenue_by_org_month` | 240 |
+| `cost_anomaly_mart` | 11.050 |
+| `tickets_by_org_date` | 984 |
+| `genai_tokens_by_org_date` | 1.131 |
+| `top_services_cost_14d_by_org` | 262 |
 
-Los **11.050 registros de Gold** coinciden con los 11.050 grupos obtenidos durante E1 mediante la lógica batch de referencia para:
+Resumen versionado:
 
-`org_id + usage_date + service`
+`evidence/final_summary.json`
 
 ---
 
-## Decisión de watermark
+## Watermark
 
-El watermark quedó abierto durante E1 y fue evaluado con evidencia en E2.
-
-Se compararon tolerancias de:
+Se evaluaron tolerancias de:
 
 - 120 minutos;
 - 1 día;
@@ -246,102 +287,166 @@ Se compararon tolerancias de:
 - 30 días;
 - 60 días.
 
-El dataset académico no posee un timestamp real de llegada y los archivos JSONL no representan un orden cronológico estricto.
+El dataset académico no posee un timestamp productivo real de llegada y los archivos JSONL no representan orden cronológico estricto.
 
-Para evitar descartar artificialmente eventos válidos se seleccionó:
+Se seleccionó:
 
 **86.400 minutos / 60 días**
 
-Esta configuración permitió procesar los **43.200 eventos** sin descartes por watermark.
+Resultado:
 
-El valor corresponde únicamente al MVP académico y debería recalibrarse en un entorno productivo utilizando lateness real.
+- 43.200 eventos procesados;
+- 43.200 `event_id` distintos;
+- 0 descartes por watermark.
+
+Este valor es válido para el MVP académico y no se propone como valor productivo definitivo.
 
 ---
 
-## Calidad y quarantine
+## Calidad
 
-Entre las reglas implementadas se encuentran:
+Entre los controles implementados se encuentran:
+
+### Usage
 
 - `event_id` obligatorio;
 - `unit` obligatorio cuando existe `value`;
-- validación de conversión numérica de `value`;
-- flag de anomalía cuando `cost_usd_increment < -0.01`.
+- validación de conversión numérica;
+- flag cuando `cost_usd_increment < -0.01`.
 
-Los registros que no cumplen las reglas de promoción se almacenan en quarantine.
-
-Resultado E2:
+Resultado:
 
 **2.038 registros en quarantine**
+
+### Support
+
+Se validan:
+
+- `ticket_id`;
+- `org_id`;
+- `created_at`;
+- `severity`;
+- conversión de `sla_breached`;
+- conversión de `csat`.
+
+Resultado:
+
+**0 registros en quarantine**
+
+Los nulos en `resolved_at` y `csat` se conservan cuando son contextualmente válidos.
+
+### Billing
+
+Se validan:
+
+- `invoice_id`;
+- `org_id`;
+- `month`;
+- subtotal;
+- impuestos;
+- moneda;
+- exchange rate.
+
+Resultado:
+
+**0 registros en quarantine**
+
+Los créditos nulos se interpretan como ausencia de crédito y se completan con cero, conservando trazabilidad de esa decisión.
 
 ---
 
 ## Analítica
 
-Como componente analítico se implementó detección simple y explicable de spikes de costo mediante **percentil 99 por servicio**.
+Se implementa detección de spikes de costo mediante **percentil 99 por servicio**.
 
-El cálculo se realiza sobre Silver para respetar las diferentes escalas de costo entre servicios.
+El enfoque:
 
----
+- respeta diferentes escalas entre servicios;
+- es reproducible;
+- es explicable;
+- permite materializar `cost_anomaly_mart`.
 
-## Particionamiento
-
-Durante E2 se compararon distintas alternativas para Gold:
-
-| Estrategia | Archivos Parquet |
-|---|---:|
-| Sin partición | 1 |
-| Por mes | 2 |
-| Por fecha | 60 |
-| Por fecha + servicio | 360 |
-
-Para el MVP se seleccionó partición por:
-
-`usage_month`
-
-porque mantiene una dimensión temporal útil sin generar la fragmentación observada en las alternativas diarias.
+No se presenta como modelo predictivo sino como capacidad analítica de detección de valores extremos.
 
 ---
 
-## Serving en AstraDB
+## Revenue
 
-El mart Gold se publica en DataStax AstraDB.
+La normalización financiera utiliza los campos provistos por `billing_monthly`.
 
-Keyspace utilizado:
+Fórmula:
+
+```text
+revenue_local = subtotal - credits + taxes
+revenue_usd = revenue_local * exchange_rate_to_usd
+```
+
+El resultado se publica en:
+
+`revenue_by_org_month`
+
+---
+
+## Serving query-first en AstraDB
+
+Keyspace:
 
 `cloud_provider_analytics`
 
-Tabla query-first:
+Tablas principales:
 
-`org_daily_usage_by_service`
+| Consulta | Tabla |
+|---|---|
+| Costos y requests por rango | `org_daily_usage_by_service` |
+| Top-N servicios últimos 14 días | `top_services_cost_14d_by_org` |
+| Tickets críticos y SLA | `tickets_by_org_date` |
+| Revenue mensual USD | `revenue_by_org_month` |
+| Tokens GenAI y costo | `genai_tokens_by_org_date` |
 
-Clave primaria:
+Producto analítico adicional:
 
-```sql
-PRIMARY KEY ((org_id, service), usage_date)
-```
+`cost_anomaly_mart`
 
-El diseño permite consultar eficientemente una organización y servicio a través del tiempo.
+Script:
 
-El script utilizado se encuentra en:
+`cql/03_evaluacion_final.cql`
 
-`cql/02_evaluacion_2.cql`
+No se utiliza `ALLOW FILTERING`.
 
 ---
 
-## Idempotencia
+## Cinco consultas obligatorias
 
-E2 incluye pruebas explícitas de re-ejecución.
+La ejecución final produjo:
 
-Resultados:
+| Consulta | Filas |
+|---|---:|
+| Costos y requests por organización/servicio/rango | 60 |
+| Top-5 servicios por costo acumulado en 14 días | 5 |
+| Tickets críticos y SLA breach en 30 días | 2 |
+| Revenue mensual normalizado a USD | 3 |
+| Tokens GenAI y costo estimado por día | 58 |
+
+El CQL y los resultados reproducibles permanecen dentro del notebook final.
+
+---
+
+## Idempotencia y pruebas
+
+Resultados finales:
 
 | Prueba | Resultado |
 |---|---|
-| Batch → Bronze | Correcta |
-| Streaming con mismo checkpoint | Correcta |
+| Batch customers | Correcta |
+| Batch support | Correcta |
+| Streaming con checkpoint | Correcta |
 | Deduplicación controlada | Correcta |
-| Upserts en AstraDB | Correcta |
+| Upsert base AstraDB | Correcto |
+| Upsert Top-N AstraDB | Correcto |
+| Claves Gold duplicadas | 0 |
+| Cinco consultas con resultados | Sí |
 
-La re-ejecución no incrementó indebidamente los conteos.
+Todas las pruebas registradas en `final_summary.json` finalizaron en `true`.
 
 ---
 
@@ -356,146 +461,160 @@ cloud-provider-analytics/
 │
 ├── notebooks/
 │   ├── 01_evaluacion_1_fundacion.ipynb
-│   └── 02_evaluacion_2_mvp.ipynb
+│   ├── 02_evaluacion_2_mvp.ipynb
+│   └── 03_evaluacion_final_mvp.ipynb
 │
 ├── cql/
-│   └── 02_evaluacion_2.cql
+│   ├── 02_evaluacion_2.cql
+│   └── 03_evaluacion_final.cql
 │
 ├── docs/
 │   ├── README.md
 │   ├── evaluacion_1.pdf
 │   ├── arquitectura_v1.png
-│   └── arquitectura_v2.png
+│   ├── arquitectura_v2.png
+│   └── arquitectura_final.png
 │
 ├── data/
 │   └── README.md
 │
 └── evidence/
     ├── README.md
-    └── e2_summary.json
+    ├── e2_summary.json
+    └── final_summary.json
 ```
 
-Las salidas completas Bronze, Silver, Gold y quarantine no se versionan debido a que son regenerables desde el dataset original y producen miles de archivos físicos.
-
-La ejecución E2 generó aproximadamente **46,31 MB distribuidos en 12.648 archivos** entre esas capas.
+Las capas Parquet completas no se versionan porque son regenerables y producen miles de archivos físicos.
 
 ---
 
-# Quickstart — Evaluación 2
+# Quickstart — Evaluación final
 
 ## Requisitos
 
 Se necesita:
 
-- una cuenta de Google para utilizar Google Colab;
-- el dataset `cloud_provider_challenge_dataset_v1.zip` provisto por la cátedra;
-- una base DataStax AstraDB;
-- el keyspace `cloud_provider_analytics`;
-- un Application Token de AstraDB;
-- el Secure Connect Bundle de la base.
+- cuenta de Google para Colab;
+- `cloud_provider_challenge_dataset_v1.zip` provisto por la cátedra;
+- base DataStax AstraDB;
+- keyspace `cloud_provider_analytics`;
+- Application Token;
+- Secure Connect Bundle de la base.
 
 Las credenciales no deben almacenarse en GitHub.
 
-## Ejecución
+---
 
-1. Abrir `notebooks/02_evaluacion_2_mvp.ipynb` en Google Colab.
+## Ejecución completa
+
+1. Abrir `notebooks/03_evaluacion_final_mvp.ipynb` en Google Colab.
 2. Ejecutar las celdas en orden.
-3. Cuando Colab lo solicite, cargar `cloud_provider_challenge_dataset_v1.zip`.
-4. Verificar la ingesta Batch → Bronze.
-5. Ejecutar Structured Streaming hasta completar `availableNow`.
-6. Revisar la evidencia del watermark.
-7. Ejecutar calidad y generar quarantine.
-8. Generar Silver.
-9. Construir Gold.
-10. Ejecutar la comparación de particionamiento.
-11. En AstraDB, disponer del keyspace `cloud_provider_analytics`.
-12. Cuando Colab lo solicite, cargar el Secure Connect Bundle `.zip`.
-13. Ingresar el Application Token mediante el campo oculto.
-14. Ejecutar la carga del mart hacia AstraDB.
-15. Ejecutar las dos consultas CQL.
-16. Ejecutar las pruebas de idempotencia.
-17. Revisar el resumen consolidado de evidencia.
-
-## Ejecución desde un entorno limpio
-
-Google Colab utiliza almacenamiento temporal.
-
-Para una ejecución completamente nueva puede eliminarse:
-
-`/content/cloud_provider_e2`
-
-antes de comenzar.
-
-El dataset original debe volver a cargarse.
-
-Para demostrar la idempotencia del streaming **no debe eliminarse el checkpoint** entre la primera ejecución y la prueba de re-ejecución.
+3. Cargar `cloud_provider_challenge_dataset_v1.zip` cuando Colab lo solicite.
+4. Verificar detección de 7 CSV y 120 JSONL.
+5. Ejecutar batch hacia Bronze.
+6. Ejecutar Structured Streaming con `availableNow`.
+7. Revisar watermark, deduplicación y checkpoint.
+8. Ejecutar calidad y quarantine.
+9. Generar Silver.
+10. Generar los productos Gold.
+11. Verificar que la base AstraDB esté activa.
+12. Crear o disponer del keyspace `cloud_provider_analytics`.
+13. Cargar el Secure Connect Bundle cuando Colab lo solicite.
+14. Ingresar el Application Token mediante la entrada oculta.
+15. Ejecutar la creación/carga de tablas query-first.
+16. Ejecutar las cinco consultas.
+17. Ejecutar las pruebas finales de idempotencia.
+18. Verificar que `Pruebas fallidas` sea una lista vacía.
+19. Generar `final_summary.json`.
+20. Generar `03_evaluacion_final.cql`.
 
 ---
 
-## Evidencias
+## Ejecución limpia
 
-El notebook conserva las salidas de ejecución.
+El almacenamiento de Colab es temporal.
 
-Además se versiona:
+Para reiniciar completamente la ejecución puede eliminarse:
 
-`evidence/e2_summary.json`
+`/content/cloud_provider_final`
 
-con los principales conteos y pruebas realizadas.
+y volver a cargar el dataset.
 
-El archivo resume:
+Para probar idempotencia de streaming no debe eliminarse el checkpoint entre la primera ejecución y su re-ejecución.
 
-- fuentes procesadas;
-- registros Bronze;
-- eventos streaming;
-- watermark;
-- quarantine;
-- Silver;
-- Gold;
-- idempotencia;
-- conexión y upserts en AstraDB.
+El notebook incluye además una función de limpieza de salidas finales que no se ejecuta automáticamente.
+
+---
+
+## Troubleshooting
+
+### AstraDB hibernada
+
+En cuentas gratuitas AstraDB puede hibernar por inactividad.
+
+Si la conexión devuelve un error de metadata o `401 Unauthorized` y la consola indica que la base está hibernada:
+
+1. ingresar al portal de AstraDB;
+2. seleccionar `cloud-provider-analytics`;
+3. ejecutar **Resume**;
+4. esperar a que la base vuelva a estar activa;
+5. reintentar la celda de conexión.
+
+### Secure Connect Bundle
+
+El bundle debe pertenecer a la misma base y región utilizada por el notebook.
+
+No debe descomprimirse.
+
+### Token
+
+El Application Token se ingresa únicamente durante la ejecución y no debe copiarse al repositorio.
 
 ---
 
 ## Seguridad
 
-El repositorio no contiene ni debe contener:
+El repositorio no contiene:
 
 - Application Tokens;
 - contraseñas;
-- archivos `.env` reales;
+- `.env` reales;
 - Secure Connect Bundles;
-- credenciales de AstraDB;
-- dataset completo provisto por la cátedra.
+- credenciales AstraDB;
+- dataset completo de la cátedra.
 
-El Application Token se solicita durante la ejecución mediante entrada oculta.
-
-El Secure Connect Bundle permanece únicamente en el almacenamiento temporal de Colab.
+El token se solicita mediante entrada oculta y el SCB permanece sólo en la sesión temporal de Colab.
 
 ---
 
-## Limitaciones de E2
+## Limitaciones
 
-Esta entrega corresponde a un MVP académico.
+La solución corresponde a un MVP académico.
 
-Entre las limitaciones conocidas:
+Limitaciones conocidas:
 
-- el watermark se basa en la evidencia disponible y no en lateness productiva real;
+- el watermark depende de la evidencia del dataset y no de lateness productiva;
 - Google Colab utiliza almacenamiento temporal;
-- el modelo de serving de E2 cubre consultas temporales por organización y servicio;
-- la instancia final requerirá nuevas tablas query-first para los restantes patrones de consulta;
-- la política productiva definitiva de retención queda pendiente de requisitos de negocio, costos y cumplimiento;
-- las optimizaciones de tamaño de archivos deberán revisarse si el volumen crece.
+- la frecuencia productiva de orquestación batch no está definida;
+- la retención productiva requiere requisitos de negocio y cumplimiento;
+- el método P99 es analítico y explicable, no predictivo;
+- Cassandra se modela para las consultas requeridas y no para consultas ad hoc;
+- a mayor volumen debería revisarse compactación, cantidad de archivos y particionamiento.
 
 ---
 
-## Estado del proyecto
+## Estado final
 
-**Evaluación 1:** completada — diseño y fundación.
+**Evaluación 1:** completada.  
+**Evaluación 2:** completada.  
+**Evaluación final:** MVP técnico integrado y ejecutado.
 
-**Evaluación 2:** implementada — MVP técnico end-to-end mínimo.
+El pipeline final conecta:
 
-El pipeline ejecutado conecta:
+**Landing → Bronze → Silver → Gold → AstraDB → Consultas**
 
-**Landing → Bronze → Silver → Gold → AstraDB**
+La evidencia principal se encuentra en:
 
-La siguiente instancia ampliará el MVP con los marts y consultas requeridos para la evaluación final, además de documentación técnica, gobierno, observabilidad y material de defensa.
+- `notebooks/03_evaluacion_final_mvp.ipynb`
+- `cql/03_evaluacion_final.cql`
+- `evidence/final_summary.json`
