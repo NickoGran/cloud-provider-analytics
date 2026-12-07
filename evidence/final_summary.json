@@ -1,0 +1,70 @@
+{
+  "spark_version": "4.0.4",
+  "sources": {
+    "csv_files": 7,
+    "jsonl_files": 120
+  },
+  "bronze": {
+    "customers": 80,
+    "users": 800,
+    "billing": 240,
+    "support": 1000,
+    "usage_events": 43200
+  },
+  "quality": {
+    "usage_quarantine": 2038,
+    "support_quarantine": 0,
+    "billing_quarantine": 0
+  },
+  "silver": {
+    "customers": 80,
+    "usage_events": 41162,
+    "support": 1000,
+    "billing": 240
+  },
+  "gold": {
+    "org_daily_usage_by_service": 11050,
+    "revenue_by_org_month": 240,
+    "cost_anomaly_mart": 11050,
+    "tickets_by_org_date": 984,
+    "genai_tokens_by_org_date": 1131,
+    "top_services_cost_14d_by_org": 262
+  },
+  "queries": {
+    "q1_daily_cost_requests_rows": 60,
+    "q2_top_services_rows": 5,
+    "q3_critical_tickets_rows": 2,
+    "q4_revenue_rows": 3,
+    "q5_genai_rows": 58
+  },
+  "idempotence": {
+    "batch_customers": true,
+    "batch_support": true,
+    "streaming_checkpoint": true,
+    "controlled_dedupe": true,
+    "astra_base_upsert": true,
+    "astra_topn_upsert": true
+  },
+  "tests": {
+    "dataset_csv_count_7": true,
+    "dataset_jsonl_count_120": true,
+    "usage_bronze_43200": true,
+    "support_bronze_1000": true,
+    "billing_bronze_240": true,
+    "usage_gold_unique": true,
+    "revenue_gold_unique": true,
+    "tickets_gold_unique": true,
+    "cost_anomaly_gold_unique": true,
+    "genai_gold_unique": true,
+    "support_batch_idempotent": true,
+    "streaming_idempotent": true,
+    "controlled_stream_dedupe": true,
+    "astra_base_upsert_idempotent": true,
+    "astra_topn_upsert_idempotent": true,
+    "query_1_has_rows": true,
+    "query_2_has_rows": true,
+    "query_3_has_rows": true,
+    "query_4_has_rows": true,
+    "query_5_has_rows": true
+  }
+}
