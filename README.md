@@ -459,6 +459,12 @@ cloud-provider-analytics/
 ├── DECISIONS.md
 ├── .gitignore
 │
+├── config/
+│   └── final_config.example.json
+│
+├── tests/
+│   └── README.md
+│
 ├── notebooks/
 │   ├── 01_evaluacion_1_fundacion.ipynb
 │   ├── 02_evaluacion_2_mvp.ipynb
@@ -473,7 +479,10 @@ cloud-provider-analytics/
 │   ├── evaluacion_1.pdf
 │   ├── arquitectura_v1.png
 │   ├── arquitectura_v2.png
-│   └── arquitectura_final.png
+│   ├── arquitectura_v2.html
+│   ├── arquitectura_final.png
+│   ├── documentacion_tecnica_final.md
+│   └── diccionario_datos.md
 │
 ├── data/
 │   └── README.md
@@ -514,7 +523,7 @@ Las credenciales no deben almacenarse en GitHub.
 5. Ejecutar batch hacia Bronze.
 6. Ejecutar Structured Streaming con `availableNow`.
 7. Revisar watermark, deduplicación y checkpoint.
-8. Ejecutar calidad y quarantine.
+8. Ejecutar calidad y generar quarantine.
 9. Generar Silver.
 10. Generar los productos Gold.
 11. Verificar que la base AstraDB esté activa.
